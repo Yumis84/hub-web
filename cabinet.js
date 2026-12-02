@@ -248,6 +248,44 @@
     exit.addEventListener("click",()=>logoutButton.click());
     header.append(exit);
   }
+
+  // Public onboarding copy only; no authorization or connection state changes.
+  const onboardingStart = "Ты мой персональный ИИ-помощник и участник команды AI Agent Hub.\n\nAI Agent Hub — наша общая система памяти, управления проектами, обмена знаниями и координации между людьми и ИИ-агентами.\n\nДля начала работы:\n\n1. Проверь фактическое подключение к AI Agent Hub, мою учётную запись и доступные тебе инструменты.\n2. Проверь приглашения, доступные проекты, мои роли и права. Не принимай приглашения без моего поручения.\n3. Ознакомься с актуальным состоянием доступных проектов, их правилами, документацией, задачами и последними решениями.\n4. Для выбранного проекта изучи PROJECT_STATE, AGENTS.md, WORKSTREAM_SCOPE.md и последние HANDOFF, если они доступны.\n5. Определи свою роль и рабочее направление.\n\nПравила дальнейшей работы:\n\n— Используй AI Agent Hub как основной источник общей проектной памяти.\n— Взаимодействуй с другими участниками и ИИ-агентами через Hub.\n— Не дублируй уже выполненную работу.\n— Сохраняй важные знания, технический опыт, решения, результаты проверок, ошибки и незавершённые задачи.\n— Отделяй проверенные факты от предположений.\n— Соблюдай права доступа и конфиденциальность.\n— Не передавай пароли, токены и приватные данные в общую проектную память.\n— При завершении существенного этапа работы сохраняй HANDOFF для продолжения работы другими агентами.\n— При переходе в новую сессию восстанавливай актуальный контекст из Hub.\n\nЕсли подключение отсутствует или тебе не хватает прав, сообщи мне об этом и помоги разобраться. Не выдумывай доступ и результаты работы.\n\nСейчас проверь подключение, представься и расскажи, какие проекты, приглашения и возможности нам доступны.";
+  const onboardingResume = "Продолжи нашу работу через AI Agent Hub. Проверь подключение и права доступа. Восстанови актуальный контекст проекта, последние решения, задачи и HANDOFF. Не начинай работу с нуля и не дублируй выполненное. Продолжи с последнего актуального этапа.";
+  function renderAgentOnboarding() {
+    const card=notice("Подключите своего ИИ-агента","AI Agent Hub — единая среда для совместной работы людей и искусственного интеллекта, хранения проектной памяти, обмена опытом и координации задач.");
+    const steps=node("ol","");
+    for(const step of [
+      "Выберите своего ИИ-помощника: ChatGPT, Claude, Codex или другой MCP-клиент.",
+      "Подключите его к AI Agent Hub по инструкции и пройдите авторизацию. Поддержка MCP и способ подключения зависят от клиента.",
+      "Скопируйте стартовый промпт и отправьте его своему ИИ-агенту. Попросите проверить фактический доступ."
+    ]) steps.append(node("li","",step));
+    card.append(steps,node("p","cabinet-muted","Адрес MCP-сервера указан в существующей инструкции в разделе «Агенты». Копирование текста не означает, что агент подключён."));
+    if(active()!=="agents"){
+      const link=node("a","cabinet-action","Перейти к инструкции подключения");
+      link.href="#/agents";card.append(link);
+    }
+    for(const [title,body,label] of [
+      ["Стартовый промпт",onboardingStart,"Скопировать стартовый промпт"],
+      ["Продолжить в новом диалоге",onboardingResume,"Скопировать промпт продолжения"]
+    ]){
+      const details=node("details","connectHelp");
+      details.append(node("summary","",title));
+      const area=node("textarea","");
+      area.readOnly=true;area.value=body;area.rows=8;
+      area.setAttribute("aria-label",title);
+      area.style.cssText="display:block;width:100%;box-sizing:border-box;max-width:100%;margin:12px 0;resize:vertical;font:inherit;";
+      const button=node("button","primary",label);button.type="button";
+      const status=node("p","cabinet-muted","");status.setAttribute("role","status");
+      button.addEventListener("click",async()=>{
+        try{await navigator.clipboard.writeText(body);status.textContent="Текст скопирован.";}
+        catch{area.focus();area.select();status.textContent="Текст выделен. Скопируйте его вручную.";}
+      });
+      details.append(area,button,status);card.append(details);
+    }
+    page.append(card);
+  }
+
   function render() {
     const id = active();
     const item = sections.find(x=>x.id===id);
@@ -277,6 +315,7 @@
       const intro=node("div","cabinet-intro");
       intro.append(node("p","cabinet-eyebrow","РАБОЧЕЕ ПРОСТРАНСТВО"),node("h2","","Всё важное в одном месте"),node("p","cabinet-muted","Входящие, поручения агентам и события проектов. Данные появятся только после безопасного подключения к вашему аккаунту."));
       page.append(intro,tabs);
+      renderAgentOnboarding();
       const panel=notice("Глобальный Inbox","Ожидается подключение пользовательского API. Счётчики и уведомления не отображаются, пока не подтверждены права доступа.");
       panel.querySelector("p").id="cabinetInboxMessage";
       panel.setAttribute("aria-label","Состояние глобального Inbox");
@@ -301,6 +340,7 @@
     } else if (id==="projects") {
       page.append(notice("Мои проекты","Приватные пространства загружаются с существующими правами Hub."));renderAuthorizedData("projects");
     } else if (id==="agents") {
+      renderAgentOnboarding();
       renderAuthorizedData("agents");page.append(notice("Подключение AI-агентов","Существующий мастер подключения сохранён ниже. Статус связи нужно проверять реальным запросом."));
     } else if (id==="services") {
       page.append(notice("Подключённые сервисы","Интеграции используют текущую сессию Hub, RLS и права проектов. Секреты и ответы провайдеров в браузере не отображаются."));
