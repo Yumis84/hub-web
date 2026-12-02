@@ -86,7 +86,7 @@ test('valid refreshed Hub session returns to exact same-origin consent URL', asy
   assert.equal(store.getItem('hub_refresh_token'), 'new-refresh');
 });
 
-async function runConsent({ setSession, details, stored = true, bindError = null }) {
+async function runConsent({ setSession, details, stored = true, bindError = null, approveError = null }) {
   const $ = elements();
   const store = storage(stored ? { hub_access_token: 'a', hub_refresh_token: 'r' } : {});
   const target = 'https://ai-agent-hub.fun/oauth/consent/?authorization_id=auth-123';
@@ -103,7 +103,7 @@ async function runConsent({ setSession, details, stored = true, bindError = null
       getAuthorizationDetails: async () => { detailsCalls++; return details; },
       approveAuthorization: async id => {
         calls.push(['approve', id]);
-        return { data: { redirect_url: callback } };
+        return approveError ? { error: approveError } : { data: { redirect_url: callback } };
       },
     },
   }, schema: schema => ({
@@ -190,7 +190,7 @@ test('binding failure stops approval and preserves the web session', async () =>
   });
   await r.$('#approve').onclick();
   assert.deepEqual(r.calls, [['app', 'bind_oauth_authorization', 'auth-123']]);
-  assert.equal(r.$('#error').textContent, 'Connection binding failed');
+  assert.match(r.$('#error').textContent, /HUB-OAUTH-BIND/);
   assert.equal(r.store.getItem('hub_refresh_token'), 'r');
 });
 
@@ -226,4 +226,16 @@ test('password re-login persists the web session and returns to the original con
   assert.deepEqual(redirects, [target]);
   assert.equal(store.getItem('hub_access_token'), 'a');
   assert.equal(store.getItem('hub_refresh_token'), 'r');
+});
+
+test('provider rejection is distinguished from binding failure and hides raw details', async () => {
+  const r = await runConsent({
+    setSession: validSession,
+    details: { data: { authorization_id: 'auth-123', client: { name: 'Codex' } } },
+    approveError: { message: 'unsupported oauth client: PRIVATE-FIXTURE' },
+  });
+  await Promise.all([r.$('#approve').onclick(), r.$('#approve').onclick()]);
+  assert.deepEqual(r.calls, [['app', 'bind_oauth_authorization', 'auth-123'], ['approve', 'auth-123']]);
+  assert.match(r.$('#error').textContent, /HUB-OAUTH-APPROVE/);
+  assert.doesNotMatch(r.$('#error').textContent, /PRIVATE-FIXTURE/);
 });
